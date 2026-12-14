@@ -1,5 +1,5 @@
 # Maintained in 8fold/php-repo-skeleton; do not edit outside of 8fold/php-repo-skeleton
-name: Is deployable on PHP 8.5
+name: Is deployable on PHP 8.6
 permissions:
   contents: read
 
