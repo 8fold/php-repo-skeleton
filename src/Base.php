@@ -2,7 +2,7 @@
 
 namespace Eightfold;
 
-class Base
+final class Base
 {
     /**
      * Created to satisfy PHPStan requirements
