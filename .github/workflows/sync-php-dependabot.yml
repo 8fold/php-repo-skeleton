@@ -22,47 +22,32 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.APP_CLIENT_ID }}
+          app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+
+      - name: Install Synchronization Dependencies
+        run: composer install --prefer-dist --no-progress
 
       - name: Distribute dependabot.yml to PHP Repos
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           ORG_NAME: ${{ github.repository_owner }}
         run: |
-          DEPENDABOT_FILE=".github/dependabot.yml"
-
-          if [ ! -f "$DEPENDABOT_FILE" ]; then
-            echo "::error::Local $DEPENDABOT_FILE file not found in php-repo-skeleton!"
-            exit 1
-          fi
-
-          FILE_CONTENT=$(base64 -w 0 "$DEPENDABOT_FILE")
-
           REPOS=$(gh api "orgs/$ORG_NAME/repos?per_page=100" --paginate --jq '.[] | select(.archived == false and .disabled == false) | .name')
+          FAILED_REPOS=()
 
           for repo in $REPOS; do
-            # Check if target repository contains a root composer.json file
-            if gh api "repos/$ORG_NAME/$repo/contents/composer.json" > /dev/null 2>&1; then
-              echo "Repository '$repo' contains composer.json. Syncing dependabot.yml..."
+            echo "=========================================="
+            echo "Checking repository: $repo"
+            echo "=========================================="
 
-              EXISTING_SHA=$(gh api "repos/$ORG_NAME/$repo/contents/$DEPENDABOT_FILE" --jq '.sha' 2>/dev/null || true)
-
-              if [ -n "$EXISTING_SHA" ]; then
-                PAYLOAD=$(jq -n --arg content "$FILE_CONTENT" --arg sha "$EXISTING_SHA" \
-                  '{message: "chore: update dependabot.yml for composer and actions", content: $content, sha: $sha}')
-              else
-                PAYLOAD=$(jq -n --arg content "$FILE_CONTENT" \
-                  '{message: "chore: add dependabot.yml for composer and actions", content: $content}')
-              fi
-
-              if gh api -X PUT "repos/$ORG_NAME/$repo/contents/$DEPENDABOT_FILE" --input - <<< "$PAYLOAD" > /dev/null 2>&1; then
-                echo "  ✓ Successfully synced dependabot.yml to $repo"
-              else
-                echo "  ::warning:: Failed to sync dependabot.yml to $repo"
-              fi
-            else
-              echo "Skipping '$repo': No composer.json found at repository root."
+            if ! php bin/sync-standards.php --github-repository="$ORG_NAME/$repo" --only=dependabot; then
+              FAILED_REPOS+=("$repo")
             fi
           done
+
+          if [ "${#FAILED_REPOS[@]}" -gt 0 ]; then
+            echo "::error::Dependabot synchronization failed for: ${FAILED_REPOS[*]}"
+            exit 1
+          fi

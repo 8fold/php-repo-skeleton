@@ -1,0 +1,66 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$state = getenv('FAKE_GH_STATE');
+if ($state === false || $state === '') {
+    fwrite(STDERR, "FAKE_GH_STATE is required.\n");
+    exit(2);
+}
+
+$arguments = array_slice($argv, 1);
+file_put_contents(
+    $state . '/arguments.log',
+    json_encode($arguments, JSON_THROW_ON_ERROR) . "\n",
+    FILE_APPEND,
+);
+
+$method = 'GET';
+$methodIndex = array_search('-X', $arguments, true);
+if ($methodIndex !== false && isset($arguments[$methodIndex + 1])) {
+    $method = $arguments[$methodIndex + 1];
+}
+
+if ($method !== 'GET') {
+    $input = file_get_contents('php://stdin');
+    if ($input === false) {
+        fwrite(STDERR, "Unable to read request body.\n");
+        exit(2);
+    }
+
+    file_put_contents($state . '/request-' . strtolower($method) . '.json', $input);
+    fwrite(STDOUT, '{}');
+    exit(0);
+}
+
+$endpoint = $arguments[1] ?? '';
+if ($endpoint === 'repos/example/site/contents/composer.json') {
+    $response = [
+        'sha' => 'composer-sha',
+        'content' => sodium_bin2base64('{"require":{"php":"^8.6"}}', SODIUM_BASE64_VARIANT_ORIGINAL),
+    ];
+    fwrite(STDOUT, json_encode($response, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($endpoint === 'repos/example/site/contents/.github/workflows') {
+    $response = [
+        ['path' => '.github/workflows/is-deployable-php-080500.yml'],
+    ];
+    fwrite(STDOUT, json_encode($response, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($endpoint === 'repos/example/site/contents/.github/workflows/is-deployable-php-080500.yml') {
+    $oldWorkflow = "# Maintained in 8fold/php-repo-skeleton\nold\n";
+    $response = [
+        'sha' => 'old-workflow-sha',
+        'content' => sodium_bin2base64($oldWorkflow, SODIUM_BASE64_VARIANT_ORIGINAL),
+    ];
+    fwrite(STDOUT, json_encode($response, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+fwrite(STDERR, "gh: Not Found (HTTP 404)\n");
+exit(1);
