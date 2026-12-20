@@ -31,7 +31,12 @@ foreach ($files as $file) {
         continue;
     }
 
-    $contents = file_get_contents($root . '/' . $file);
+    $path = $root . '/' . $file;
+    if (is_file($path) === false) {
+        continue;
+    }
+
+    $contents = file_get_contents($path);
     if ($contents === false || str_contains($contents, "\0")) {
         continue;
     }
